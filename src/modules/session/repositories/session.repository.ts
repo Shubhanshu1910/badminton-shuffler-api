@@ -91,6 +91,24 @@ export class SessionRepository {
     });
   }
 
+  async setPlayerAvailability(
+    sessionId: string,
+    playerId: string,
+    availability: 'AVAILABLE' | 'RESTING' | 'LEFT',
+  ) {
+    return this.prisma.sessionPlayer.updateMany({
+      where: { sessionId, playerId },
+      data: { availability },
+    });
+  }
+
+  async getSessionPlayer(sessionId: string, playerId: string) {
+    return this.prisma.sessionPlayer.findFirst({
+      where: { sessionId, playerId },
+      include: { player: true },
+    });
+  }
+
   async getPlayerCount(sessionId: string): Promise<number> {
   return this.prisma.sessionPlayer.count({
     where: {

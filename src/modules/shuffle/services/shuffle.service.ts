@@ -1,73 +1,77 @@
 import { Injectable } from '@nestjs/common';
 
-import { RotationUtil } from '../utils/rotation.util';
-import { TeamUtil } from '../utils/team.util';
-
 import { ShufflePlayer } from '../interfaces/player.interface';
 import { ShuffleRound } from '../interfaces/round.interface';
-import { HistoryUtil } from '../utils/history.util';
+import {
+  EnginePlayer,
+  GameMode,
+  ShuffleOptions,
+  generateRound,
+} from '../engine';
+
+export interface ShuffleServiceOptions {
+  gameMode?: GameMode;
+  teamMode?: 'RANDOM' | 'MANUAL';
+  skillMode?: 'NONE' | 'BALANCED' | 'SIMILAR';
+  manualMatches?: { teamA: string[]; teamB: string[] }[];
+  rng?: () => number;
+}
 
 @Injectable()
 export class ShuffleService {
+  /**
+   * Bridge the NestJS-facing ShufflePlayer shape into the pure engine's
+   * EnginePlayer shape. `consecutiveRests` is derived from `gamesWaited` when
+   * not explicitly provided — in this codebase gamesWaited is reset to 0 the
+   * moment a player is put on a court, so it already tracks consecutive rests.
+   */
+  private toEnginePlayer(p: ShufflePlayer): EnginePlayer {
+    return {
+      id: p.id,
+      name: p.name,
+      skillLevel: p.skillLevel ?? null,
+      gamesPlayed: p.gamesPlayed,
+      gamesWaited: p.gamesWaited,
+      lastRoundPlayed: p.lastRoundPlayed ?? 0,
+      consecutiveRests: p.consecutiveRests ?? p.gamesWaited ?? 0,
+      availability: p.availability ?? 'AVAILABLE',
+      partnerHistory: p.partnerHistory ?? {},
+      opponentHistory: p.opponentHistory ?? {},
+    };
+  }
+
   shuffle(
     players: ShufflePlayer[],
     totalCourts: number,
     roundNumber: number,
+    options: ShuffleServiceOptions = {},
   ): ShuffleRound {
-    const sorted =
-      RotationUtil.sortPlayers(players);
+    const enginePlayers = players.map((p) => this.toEnginePlayer(p));
 
-    const playable =
-      sorted.slice(0, totalCourts * 4);
+    const engineOptions: ShuffleOptions = {
+      gameMode: options.gameMode ?? 'DOUBLES',
+      teamMode: options.teamMode ?? 'RANDOM',
+      skillMode: options.skillMode ?? 'NONE',
+      manualMatches: options.manualMatches,
+      rng: options.rng,
+    };
 
-    const waiting =
-      sorted.slice(totalCourts * 4);
-
-    const courtGroups =
-      RotationUtil.splitIntoCourts(
-        playable,
-      );
-
-    const matches = courtGroups.map(
-      (courtPlayers, index) => {
-        const teams =
-          TeamUtil.createTeams(
-            courtPlayers,
-          );
-
-          HistoryUtil.updatePartnerHistory(
-  teams.teamA[0],
-  teams.teamA[1],
-);
-
-HistoryUtil.updatePartnerHistory(
-  teams.teamB[0],
-  teams.teamB[1],
-);
-
-HistoryUtil.updateOpponentHistory(
-  teams.teamA,
-  teams.teamB,
-);
-
-       return {
-  courtNumber: index + 1,
-
-  players: courtPlayers.map((p) => p.id),
-
-  teamA: teams.teamA.map((player) => player.id),
-
-  teamB: teams.teamB.map((player) => player.id),
-};
-      },
+    const result = generateRound(
+      enginePlayers,
+      totalCourts,
+      roundNumber,
+      engineOptions,
     );
 
     return {
-      roundNumber,
-
-      matches,
-
-      waitingPlayers: waiting.map((p) => p.id),
+      roundNumber: result.roundNumber,
+      matches: result.matches.map((m) => ({
+        courtNumber: m.courtNumber,
+        players: m.players,
+        teamA: m.teamA,
+        teamB: m.teamB,
+      })),
+      waitingPlayers: result.waitingPlayers,
     };
   }
 }

@@ -26,6 +26,18 @@ export class SessionResponseDto {
   @ApiProperty()
   currentRound: number;
 
+  @ApiProperty({ enum: ['ROUND_ROBIN', 'FCFS'] })
+  rotationType: string;
+
+  @ApiProperty({ enum: ['SINGLES', 'DOUBLES'] })
+  gameMode: string;
+
+  @ApiProperty({ enum: ['SIMPLE', 'DETAILED'] })
+  scoringMode: string;
+
+  @ApiProperty({ enum: ['NONE', 'BALANCED', 'SIMILAR'] })
+  skillMode: string;
+
   @ApiProperty()
   createdAt: Date;
 }

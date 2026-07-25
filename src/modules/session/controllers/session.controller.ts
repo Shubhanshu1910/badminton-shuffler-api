@@ -20,6 +20,7 @@ import { AddPlayerDto } from '../dto/add-player.dto';
 import { CreateSessionDto } from '../dto/create-session.dto';
 import { SessionResponseDto } from '../dto/session-response.dto';
 import { UpdateSessionDto } from '../dto/update-session.dto';
+import { UpdateAvailabilityDto } from '../dto/update-availability.dto';
 import { SessionService } from '../services/session.service';
 
 @ApiTags('Sessions')
@@ -93,5 +94,17 @@ export class SessionController {
   @Post(':id/end')
   end(@Param('id') id: string) {
     return this.service.end(id);
+  }
+
+  @Patch(':id/players/:playerId/availability')
+  @ApiOperation({
+    summary: 'Update a player\'s availability within the session',
+  })
+  setAvailability(
+    @Param('id') id: string,
+    @Param('playerId') playerId: string,
+    @Body() dto: UpdateAvailabilityDto,
+  ) {
+    return this.service.setAvailability(id, playerId, dto.availability);
   }
 }

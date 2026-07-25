@@ -18,6 +18,8 @@
 
     "strict": true,
 
+    "isolatedModules": true,
+
     "strictNullChecks": true,
 
     "strictPropertyInitialization": false,

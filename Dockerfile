@@ -8,10 +8,11 @@ RUN npm install
 
 COPY . .
 
-# Generate Prisma Client
+ARG DATABASE_URL
+ENV DATABASE_URL=$DATABASE_URL
+
 RUN npx prisma generate
 
-# Build NestJS
 RUN npm run build
 
 EXPOSE 3000

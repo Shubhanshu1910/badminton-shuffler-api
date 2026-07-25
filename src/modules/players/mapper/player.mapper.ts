@@ -9,6 +9,7 @@ export class PlayerMapper {
       name: player.name,
       phone: player.phone,
       skillLevel: player.skillLevel,
+      skill: player.skill,
       isActive: player.isActive,
       gamesPlayed: player.gamesPlayed,
       gamesWon: player.gamesWon,

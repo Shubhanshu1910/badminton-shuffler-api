@@ -16,13 +16,17 @@ import { SessionMapper } from '../mappers/session.mapper';
 import { SessionRepository } from '../repositories/session.repository';
 import { SessionStatus } from '../../../common/enums/session.enum';
 import { RoundService } from '../../round/services/round.service';
+import { SocketService } from '../../socket/services/socket.service';
 
 @Injectable()
 export class SessionService {
   constructor(
     private readonly repository: SessionRepository,
     private readonly roundService: RoundService,
-  ) {}
+    private readonly socketService: SocketService,
+  ) {
+     console.log('SessionGateway Created');
+  }
 
   async create(dto: CreateSessionDto) {
     const session =
@@ -111,9 +115,11 @@ export class SessionService {
   const playerCount =
     await this.repository.getPlayerCount(id);
 
-  if (playerCount < 4) {
+  const minPlayers = session.gameMode === 'SINGLES' ? 2 : 4;
+
+  if (playerCount < minPlayers) {
     throw new BadRequestException(
-      'At least 4 players are required.',
+      `At least ${minPlayers} players are required.`,
     );
   }
 
@@ -128,7 +134,16 @@ export class SessionService {
 
   
   await this.repository.startSession(id);
-  return this.roundService.generate(id);
+  const round =
+    await this.roundService.generate(id);
+
+this.socketService.emitToSession(
+    id,
+    'session-started',
+    round,
+);
+
+return round;
 
 }
 async end(id: string) {
@@ -138,5 +153,43 @@ async end(id: string) {
     await this.repository.endSession(id);
 
   return SessionMapper.toResponse(updated);
+}
+
+async setAvailability(
+  sessionId: string,
+  playerId: string,
+  availability: 'AVAILABLE' | 'RESTING' | 'LEFT',
+) {
+  await this.findOne(sessionId);
+
+  const sessionPlayer = await this.repository.getSessionPlayer(
+    sessionId,
+    playerId,
+  );
+
+  if (!sessionPlayer) {
+    throw new NotFoundException('Player is not part of this session.');
+  }
+
+  await this.repository.setPlayerAvailability(
+    sessionId,
+    playerId,
+    availability,
+  );
+
+  const payload = {
+    sessionId,
+    playerId,
+    playerName: sessionPlayer.player.name,
+    availability,
+  };
+
+  this.socketService.emitToSession(
+    sessionId,
+    'player-availability-changed',
+    payload,
+  );
+
+  return payload;
 }
 }
