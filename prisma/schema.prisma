@@ -48,9 +48,27 @@ model Player {
   skill          SkillLevel?
   matchPlayers   MatchPlayer[]
   sessionPlayers SessionPlayer[]
+  shotRatings    PlayerShotRating[]
 
   @@index([name])
   @@index([isActive])
+}
+
+/// A coach/coordinator's post-session self-or-peer rating of a player's shots.
+/// One row per (player, session, shot); rating is 1–5. Used to build a shot
+/// profile, flag the weakest shot, and suggest an improvement tip.
+model PlayerShotRating {
+  id        String   @id @default(cuid())
+  playerId  String
+  sessionId String?
+  shot      ShotType
+  rating    Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, sessionId, shot])
+  @@index([playerId])
 }
 
 model Session {
@@ -83,6 +101,11 @@ model SessionPlayer {
   sessionId    String
   joinedAt     DateTime           @default(now())
   availability PlayerAvailability @default(AVAILABLE)
+
+  // Locked doubles partner: the playerId this player is fixed to play alongside
+  // for this session. When set (symmetrically on both SessionPlayer rows), the
+  // matchmaking engine always places the two on the same team. Null = no lock.
+  lockedPartnerId String?
 
   // Per-session statistics (kept separate from Player's lifetime counters so
   // stats never leak across sessions).
@@ -359,4 +382,13 @@ model TournamentMatch {
 
   @@unique([tournamentId, matchKey])
   @@index([tournamentId, round])
+}
+
+enum ShotType {
+  SERVE
+  CLEAR
+  DROP
+  SMASH
+  NET
+  BACKHAND
 }

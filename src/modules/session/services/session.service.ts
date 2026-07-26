@@ -75,16 +75,72 @@ export class SessionService {
     return this.repository.delete(id);
   }
 
+  /// Player + court ids that are already committed to an ACTIVE session, so the
+  /// UI can stop the coordinator picking someone who is playing elsewhere.
+  async busyResources() {
+    return this.repository.getBusyResources();
+  }
+
   async addPlayers(
     id: string,
     dto: AddPlayerDto,
   ) {
     await this.findOne(id);
 
+    const pairs = this.normalisePairs(dto.playerIds, dto.pairs);
+
     return this.repository.addPlayers(
       id,
       dto.playerIds,
+      pairs,
     );
+  }
+
+  /**
+   * Validate locked doubles pairs against the players being added. Each pair
+   * must be two DISTINCT ids, both present in `playerIds`, and no player may
+   * appear in more than one pair. Throws a 400 on any violation.
+   */
+  private normalisePairs(
+    playerIds: string[],
+    pairs?: string[][],
+  ): [string, string][] {
+    if (!pairs || pairs.length === 0) return [];
+
+    const known = new Set(playerIds);
+    const used = new Set<string>();
+    const result: [string, string][] = [];
+
+    for (const pair of pairs) {
+      if (!Array.isArray(pair) || pair.length !== 2) {
+        throw new BadRequestException(
+          'Each pair must contain exactly two player ids.',
+        );
+      }
+
+      const [a, b] = pair;
+      if (a === b) {
+        throw new BadRequestException(
+          'A player cannot be paired with themselves.',
+        );
+      }
+      if (!known.has(a) || !known.has(b)) {
+        throw new BadRequestException(
+          'Paired players must also be selected for the session.',
+        );
+      }
+      if (used.has(a) || used.has(b)) {
+        throw new BadRequestException(
+          'A player can only be in one locked pair.',
+        );
+      }
+
+      used.add(a);
+      used.add(b);
+      result.push([a, b]);
+    }
+
+    return result;
   }
 
   async assignCourts(

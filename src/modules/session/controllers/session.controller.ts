@@ -49,6 +49,14 @@ export class SessionController {
     return this.service.findAll();
   }
 
+  @Get('busy-resources')
+  @ApiOperation({
+    summary: 'Player and court ids currently tied to ACTIVE sessions',
+  })
+  busyResources() {
+    return this.service.busyResources();
+  }
+
   @Get(':id')
   @ApiOkResponse({
     type: SessionResponseDto,

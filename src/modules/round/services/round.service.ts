@@ -45,8 +45,85 @@ export class RoundService {
         availability: sp.availability,
         partnerHistory: partnerHistory[sp.player.id] ?? {},
         opponentHistory: opponentHistory[sp.player.id] ?? {},
+        lockedPartnerId: sp.lockedPartnerId ?? null,
       };
     });
+  }
+
+  /**
+   * Pick exactly `seats` players from an ordered available pool for a FCFS
+   * court rematch, keeping locked doubles pairs together. A pair is taken as a
+   * unit; if adding a pair would overflow the court it is skipped in favour of
+   * solos. Returns fewer than `seats` players only if the court cannot be
+   * filled without splitting a pair (caller then rests them).
+   */
+  private pickCourtPlayersWithPairs(
+    available: ShufflePlayer[],
+    seats: number,
+  ): ShufflePlayer[] {
+    const byId = new Map(available.map((p) => [p.id, p]));
+    const chosen: ShufflePlayer[] = [];
+    const consumed = new Set<string>();
+
+    const isValidPair = (p: ShufflePlayer) => {
+      const partnerId = p.lockedPartnerId;
+      if (!partnerId) return null;
+      const partner = byId.get(partnerId);
+      // Only honour mutual locks whose partner is also available.
+      if (!partner || partner.lockedPartnerId !== p.id) return null;
+      return partner;
+    };
+
+    for (const p of available) {
+      if (chosen.length >= seats) break;
+      if (consumed.has(p.id)) continue;
+
+      const partner = isValidPair(p);
+      if (partner && !consumed.has(partner.id)) {
+        // Take the pair only if both fit on the court together.
+        if (chosen.length + 2 <= seats) {
+          chosen.push(p, partner);
+          consumed.add(p.id);
+          consumed.add(partner.id);
+        }
+        // Otherwise skip this pair; a later solo may fill the last seat.
+        continue;
+      }
+
+      if (!partner) {
+        chosen.push(p);
+        consumed.add(p.id);
+      }
+    }
+
+    return chosen.slice(0, seats);
+  }
+
+  /**
+   * Form teams for a FCFS rematch court, keeping any locked pair on the same
+   * team. Falls back to the balanced TeamUtil pairing when no lock applies.
+   */
+  private formRematchTeams(
+    courtPlayers: ShufflePlayer[],
+    courtIndex: number,
+    roundNumber: number,
+  ) {
+    // Find a locked pair among the four; if present, force them onto team A and
+    // the other two onto team B so the pair always plays together.
+    for (let i = 0; i < courtPlayers.length; i++) {
+      const partnerId = courtPlayers[i].lockedPartnerId;
+      if (!partnerId) continue;
+      const j = courtPlayers.findIndex(
+        (p) => p.id === partnerId && p.lockedPartnerId === courtPlayers[i].id,
+      );
+      if (j > -1 && j !== i) {
+        const pair = [courtPlayers[i], courtPlayers[j]];
+        const rest = courtPlayers.filter((_, idx) => idx !== i && idx !== j);
+        return { teamA: pair, teamB: rest };
+      }
+    }
+
+    return TeamUtil.createTeams(courtPlayers, courtIndex, roundNumber);
   }
 
   private mapMatchPlayers(
@@ -484,11 +561,31 @@ export class RoundService {
       };
     }
 
-    const nextFour = available.slice(0, seats);
+    // Fill the court keeping locked doubles pairs together (singles has none).
+    const nextFour =
+      gameMode === 'SINGLES'
+        ? available.slice(0, seats)
+        : this.pickCourtPlayersWithPairs(available, seats);
+
+    // Pairing may leave us unable to fill a full court without splitting a pair.
+    if (nextFour.length < seats) {
+      const waitingPlayers = await this.computeWaitingPlayers(
+        sessionId,
+        roundId,
+      );
+
+      return {
+        courtRematch: null,
+        waitingPlayers,
+        waitingCount: waitingPlayers.length,
+        message: 'Not enough waiting players for court rematch.',
+      };
+    }
+
     const teams =
       gameMode === 'SINGLES'
         ? { teamA: [nextFour[0]], teamB: [nextFour[1]] }
-        : TeamUtil.createTeams(nextFour, courtIndex, round.roundNumber);
+        : this.formRematchTeams(nextFour, courtIndex, round.roundNumber);
 
     const teamAIds = teams.teamA.map((p) => p.id);
     const teamBIds = teams.teamB.map((p) => p.id);

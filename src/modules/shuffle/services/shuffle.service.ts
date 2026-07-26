@@ -37,6 +37,7 @@ export class ShuffleService {
       availability: p.availability ?? 'AVAILABLE',
       partnerHistory: p.partnerHistory ?? {},
       opponentHistory: p.opponentHistory ?? {},
+      lockedPartnerId: p.lockedPartnerId ?? null,
     };
   }
 

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, Player } from '@prisma/client';
+import { Prisma, Player, ShotType } from '@prisma/client';
 
 import { PlayerQueryDto } from '../dto/player-query.dto';
 import { PrismaService } from '../../../../database/prisma.service';
@@ -87,5 +87,75 @@ export class PlayerRepository {
         deletedAt: null,
       },
     });
+  }
+
+  // ── Shot ratings ────────────────────────────────────────────────────────────
+
+  /// Upsert a batch of shot ratings for a player (per session).
+  async upsertShotRatings(
+    playerId: string,
+    sessionId: string | null,
+    ratings: { shot: ShotType; rating: number }[],
+  ) {
+    await this.prisma.$transaction(
+      ratings.map((r) =>
+        this.prisma.playerShotRating.upsert({
+          where: {
+            playerId_sessionId_shot: {
+              playerId,
+              sessionId: sessionId ?? '',
+              shot: r.shot,
+            },
+          },
+          create: {
+            playerId,
+            sessionId: sessionId ?? '',
+            shot: r.shot,
+            rating: r.rating,
+          },
+          update: { rating: r.rating },
+        }),
+      ),
+    );
+  }
+
+  /// All per-session stat rows for a player (career aggregation source).
+  async getSessionStatsForPlayer(playerId: string) {
+    return this.prisma.sessionPlayer.findMany({
+      where: { playerId },
+      include: {
+        session: { select: { id: true, title: true, status: true } },
+      },
+    });
+  }
+
+  /// Every COMPLETED match the player featured in, with all participants —
+  /// used to compute career best-partner / toughest-opponent across sessions.
+  async getCompletedMatchesForPlayer(playerId: string) {
+    return this.prisma.match.findMany({
+      where: {
+        status: 'COMPLETED',
+        players: { some: { playerId } },
+      },
+      include: { players: { include: { player: true } } },
+    });
+  }
+
+  /// Average rating per shot for a player (across all sessions, or one).
+  async getShotAverages(playerId: string, sessionId?: string) {
+    const grouped = await this.prisma.playerShotRating.groupBy({
+      by: ['shot'],
+      where: {
+        playerId,
+        ...(sessionId ? { sessionId } : {}),
+      },
+      _avg: { rating: true },
+      _count: { rating: true },
+    });
+    return grouped.map((g) => ({
+      shot: g.shot,
+      avg: g._avg.rating ?? 0,
+      count: g._count.rating,
+    }));
   }
 }

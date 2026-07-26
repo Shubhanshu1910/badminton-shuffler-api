@@ -131,6 +131,12 @@ export class GameService {
       // Simple mode: attribute a single "game" to the winner for stats.
       gamesWonByA = winner === 1 ? 1 : 0;
       gamesWonByB = winner === 2 ? 1 : 0;
+      // If a real score was recorded (via updateScore before finishing), carry
+      // it into points so the margin shows up in stats/head-to-head. A nominal
+      // 1–0 (swipe-only) contributes a +1 margin, which is harmless.
+      pointsA = match.teamAScore ?? 0;
+      pointsB = match.teamBScore ?? 0;
+      summary = { teamAScore: pointsA, teamBScore: pointsB };
     }
 
     const completed = await this.repository.finishMatch(id, winner, summary);

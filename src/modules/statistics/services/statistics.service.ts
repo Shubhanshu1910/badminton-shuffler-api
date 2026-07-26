@@ -166,6 +166,50 @@ export class StatisticsService {
       }
     }
 
+    // Per-match performance timeline (chronological) for the graph: each entry
+    // has the result and the player's running win-rate after that match.
+    const mine = matches
+      .filter(
+        (m) =>
+          m.winner != null && m.players.some((p) => p.playerId === playerId),
+      )
+      .sort((a, b) => {
+        const ta = a.endedAt?.getTime() ?? a.createdAt.getTime();
+        const tb = b.endedAt?.getTime() ?? b.createdAt.getTime();
+        return ta - tb;
+      });
+
+    let running = 0;
+    const matchTimeline = mine.map((m, i) => {
+      const me = m.players.find((p) => p.playerId === playerId)!;
+      const won = me.team === m.winner;
+      if (won) running++;
+      const forScore = me.team === 1 ? m.teamAScore : m.teamBScore;
+      const againstScore = me.team === 1 ? m.teamBScore : m.teamAScore;
+      return {
+        index: i + 1,
+        won,
+        cumulativeWinPct: Math.round((running / (i + 1)) * 1000) / 10,
+        pointsFor: forScore ?? 0,
+        pointsAgainst: againstScore ?? 0,
+      };
+    });
+
+    // A simple 0–100 "form rating": win-rate weighted with average point margin.
+    const winPct = base.winPct; // already 0–100
+    const avgMargin =
+      matchTimeline.length === 0
+        ? 0
+        : matchTimeline.reduce(
+            (s, t) => s + (t.pointsFor - t.pointsAgainst),
+            0,
+          ) / matchTimeline.length;
+    // Margin contributes ±20 pts, clamped; win-rate is the backbone.
+    const performanceRating = Math.max(
+      0,
+      Math.min(100, Math.round(winPct * 0.8 + (avgMargin + 10) * 1.0)),
+    );
+
     const teammateList = Object.entries(teammates).map(([id, v]) => ({
       playerId: id,
       ...v,
@@ -184,6 +228,8 @@ export class StatisticsService {
       mostCommonTeammate: mostCommonTeammate ?? null,
       teammateRecords: teammateList.sort((a, b) => b.games - a.games),
       opponentRecords: opponentList.sort((a, b) => b.games - a.games),
+      matchTimeline,
+      performanceRating,
     };
   }
 

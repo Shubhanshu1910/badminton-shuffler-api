@@ -5,6 +5,7 @@ import {
   SkillMode,
   playersPerTeam,
 } from './engine.types';
+import { partitionKeepsPairs } from './pairing';
 
 export interface FormedTeams {
   teamA: EnginePlayer[];
@@ -185,9 +186,18 @@ export function formCourtTeams(
   skillMode: SkillMode,
   config: MatchmakingConfig,
   rng: () => number,
+  lockedPairs: Map<string, string> = new Map(),
 ): FormedTeams {
   const perTeam = playersPerTeam(mode);
-  const partitions = courtPartitions(players, mode);
+  const allPartitions = courtPartitions(players, mode);
+
+  // Drop any partition that would split a locked pair across the two teams.
+  // If every partition would break a pair (should not happen when pairs share a
+  // court), fall back to all partitions so we still return a valid matchup.
+  const kept = allPartitions.filter((p) =>
+    partitionKeepsPairs(p.teamA, p.teamB, lockedPairs),
+  );
+  const partitions = kept.length > 0 ? kept : allPartitions;
 
   if (partitions.length === 0) {
     // Should not happen — callers only pass full courts — but stay safe.

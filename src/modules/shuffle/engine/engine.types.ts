@@ -47,6 +47,12 @@ export interface EnginePlayer {
   partnerHistory: Record<string, number>;
   /** opponentId -> times opposed this session. */
   opponentHistory: Record<string, number>;
+  /**
+   * A locked doubles partner (playerId). When set — and set symmetrically on
+   * the partner — the engine always keeps the two on the same team, on the same
+   * court. Ignored in SINGLES. null/undefined means no lock.
+   */
+  lockedPartnerId?: string | null;
 }
 
 export interface EngineTeam {

@@ -10,6 +10,7 @@ import {
 } from './engine.types';
 import { orderByPriority } from './priority';
 import { formCourtTeams } from './team-formation';
+import { arrangeCourtsWithPairs, validLockedPairs } from './pairing';
 
 /**
  * The pure matchmaking engine entry point.
@@ -41,36 +42,63 @@ export function generateRound(
 
   // 1. Order available players by who should play soonest.
   const ordered = orderByPriority(players, config, rng);
-
-  // 2. Decide how many courts / players actually play (never fails on odd).
-  const { courtsUsed, playingCount } = allocate(
-    ordered.length,
-    totalCourts,
-    mode,
-  );
-
-  const playing = ordered.slice(0, playingCount);
-  const waiting = ordered.slice(playingCount);
-
-  // 3. Split the playing pool into per-court groups and form teams.
-  //    For SIMILAR skill, group the playing pool by skill first so that
-  //    same-level players share a court; otherwise keep priority order.
   const perCourt = slotsPerCourt(mode);
-  const grouped =
-    skillMode === 'SIMILAR' ? groupBySkill(playing) : playing;
-  const matches: EngineMatch[] = [];
 
-  for (let c = 0; c < courtsUsed; c++) {
-    const courtPlayers = grouped.slice(c * perCourt, c * perCourt + perCourt);
-    const teams = formCourtTeams(courtPlayers, mode, skillMode, config, rng);
+  // 2. Honour locked doubles partners (if any). A pair must share a court and a
+  //    team. Singles has no partners, so this only kicks in for DOUBLES.
+  const pairs = mode === 'DOUBLES' ? validLockedPairs(ordered) : new Map();
 
-    matches.push({
+  // 3. Group the playing pool into per-court seats.
+  let courtGroups: EnginePlayer[][];
+  let waiting: EnginePlayer[];
+
+  if (pairs.size > 0) {
+    // Pair-aware packing keeps locked pairs together, on full courts only.
+    const arranged = arrangeCourtsWithPairs(
+      ordered,
+      totalCourts,
+      perCourt,
+      pairs,
+    );
+    courtGroups = arranged.courts;
+    waiting = arranged.waiting;
+  } else {
+    // Original behaviour: allocate full courts, slice priority-ordered players.
+    const { courtsUsed, playingCount } = allocate(
+      ordered.length,
+      totalCourts,
+      mode,
+    );
+    const playing = ordered.slice(0, playingCount);
+    waiting = ordered.slice(playingCount);
+
+    // For SIMILAR skill, group the playing pool by skill so same-level players
+    // share a court; otherwise keep priority order.
+    const grouped = skillMode === 'SIMILAR' ? groupBySkill(playing) : playing;
+    courtGroups = [];
+    for (let c = 0; c < courtsUsed; c++) {
+      courtGroups.push(grouped.slice(c * perCourt, c * perCourt + perCourt));
+    }
+  }
+
+  // 4. Form teams within each court (keeping locked pairs on the same team).
+  const matches: EngineMatch[] = courtGroups.map((courtPlayers, c) => {
+    const teams = formCourtTeams(
+      courtPlayers,
+      mode,
+      skillMode,
+      config,
+      rng,
+      pairs,
+    );
+
+    return {
       courtNumber: c + 1,
       players: courtPlayers.map((p) => p.id),
       teamA: teams.teamA.map((p) => p.id),
       teamB: teams.teamB.map((p) => p.id),
-    });
-  }
+    };
+  });
 
   return {
     roundNumber,

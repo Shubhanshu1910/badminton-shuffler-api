@@ -17,6 +17,7 @@ import {
 import { CreatePlayerDto } from '../dto/create-player.dto';
 import { PlayerQueryDto } from '../dto/player-query.dto';
 import { UpdatePlayerDto } from '../dto/update-player.dto';
+import { SaveShotRatingsDto } from '../dto/shot-rating.dto';
 import { PlayerService } from '../services/player.service';
 
 @ApiTags('Players')
@@ -65,6 +66,36 @@ export class PlayerController {
     @Body() dto: UpdatePlayerDto,
   ) {
     return this.service.update(id, dto);
+  }
+
+  @Get(':id/career')
+  @ApiOperation({
+    summary: 'Career stats aggregated across all sessions',
+  })
+  career(@Param('id') id: string) {
+    return this.service.getCareer(id);
+  }
+
+  @Get(':id/shot-profile')
+  @ApiOperation({
+    summary: 'Get shot profile (per-shot averages, weakest shot, tip)',
+  })
+  shotProfile(
+    @Param('id') id: string,
+    @Query('sessionId') sessionId?: string,
+  ) {
+    return this.service.getShotProfile(id, sessionId);
+  }
+
+  @Post(':id/shot-ratings')
+  @ApiOperation({
+    summary: 'Save shot ratings for a player',
+  })
+  saveShotRatings(
+    @Param('id') id: string,
+    @Body() dto: SaveShotRatingsDto,
+  ) {
+    return this.service.saveShotRatings(id, dto);
   }
 
   @Delete(':id')
