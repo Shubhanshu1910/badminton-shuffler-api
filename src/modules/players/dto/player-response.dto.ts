@@ -15,6 +15,12 @@ export class PlayerResponseDto {
   @ApiProperty()
   skillLevel: number;
 
+  @ApiProperty({
+    enum: ['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'EXPERT'],
+    nullable: true,
+  })
+  skill?: string | null;
+
   @ApiProperty()
   isActive: boolean;
 

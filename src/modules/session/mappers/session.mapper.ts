@@ -14,6 +14,10 @@ export class SessionMapper {
       maxPlayers: session.maxPlayers,
       status: session.status,
       currentRound: session.currentRound,
+      rotationType: session.rotationType,
+      gameMode: session.gameMode,
+      scoringMode: session.scoringMode,
+      skillMode: session.skillMode,
       createdAt: session.createdAt,
     };
   }

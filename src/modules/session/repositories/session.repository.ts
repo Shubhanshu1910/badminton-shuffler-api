@@ -81,13 +81,80 @@ export class SessionRepository {
   async addPlayers(
     sessionId: string,
     playerIds: string[],
+    pairs: [string, string][] = [],
   ) {
-    return this.prisma.sessionPlayer.createMany({
+    const created = await this.prisma.sessionPlayer.createMany({
       data: playerIds.map((playerId) => ({
         sessionId,
         playerId,
       })),
       skipDuplicates: true,
+    });
+
+    // Persist locked doubles partners symmetrically. Done as updates (not in the
+    // createMany above) so it works whether a SessionPlayer row is new or was
+    // already present. Players not in any pair keep lockedPartnerId = null.
+    const lockedIds = new Set(pairs.flat());
+    await this.prisma.sessionPlayer.updateMany({
+      where: {
+        sessionId,
+        playerId: { in: playerIds.filter((id) => !lockedIds.has(id)) },
+      },
+      data: { lockedPartnerId: null },
+    });
+
+    for (const [a, b] of pairs) {
+      await this.prisma.sessionPlayer.updateMany({
+        where: { sessionId, playerId: a },
+        data: { lockedPartnerId: b },
+      });
+      await this.prisma.sessionPlayer.updateMany({
+        where: { sessionId, playerId: b },
+        data: { lockedPartnerId: a },
+      });
+    }
+
+    return created;
+  }
+
+  async setPlayerAvailability(
+    sessionId: string,
+    playerId: string,
+    availability: 'AVAILABLE' | 'RESTING' | 'LEFT',
+  ) {
+    return this.prisma.sessionPlayer.updateMany({
+      where: { sessionId, playerId },
+      data: { availability },
+    });
+  }
+
+  /// Distinct player and court ids attached to any ACTIVE (in-progress) session.
+  async getBusyResources() {
+    const activeSessions = await this.prisma.session.findMany({
+      where: { status: 'ACTIVE', deletedAt: null },
+      select: {
+        sessionPlayers: { select: { playerId: true } },
+        sessionCourts: { select: { courtId: true } },
+      },
+    });
+
+    const playerIds = new Set<string>();
+    const courtIds = new Set<string>();
+    for (const s of activeSessions) {
+      for (const sp of s.sessionPlayers) playerIds.add(sp.playerId);
+      for (const sc of s.sessionCourts) courtIds.add(sc.courtId);
+    }
+
+    return {
+      playerIds: [...playerIds],
+      courtIds: [...courtIds],
+    };
+  }
+
+  async getSessionPlayer(sessionId: string, playerId: string) {
+    return this.prisma.sessionPlayer.findFirst({
+      where: { sessionId, playerId },
+      include: { player: true },
     });
   }
 
